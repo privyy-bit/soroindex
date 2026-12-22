@@ -82,6 +82,7 @@ type commonRaw struct {
 	rpcTimeout                    time.Duration
 	concurrency                   int
 	rpcHeaderName, rpcHeaderValue string
+	AllowInsecureHTTP             bool
 }
 
 // RegisterCommon adds the shared flags to fs and returns a function that
