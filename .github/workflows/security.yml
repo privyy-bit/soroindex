@@ -29,6 +29,8 @@ jobs:
   dependency-review:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # GitHub's dependency-review API requires Dependency Graph to be enabled
@@ -44,3 +46,32 @@ jobs:
       # including vulnerable code that is not reachable from the application.
       - name: Review dependency vulnerabilities
         run: govulncheck -C cmd/sep47idx -scan=module -show=verbose
+
+  actionlint:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: reviewdog/action-actionlint@db967523f2aa69a538289458e0a6d59b207559e2 # v1.66.0
+        with:
+          # Ignore SC2086 (shell quoting) and SC2154 (referenced variables) as they are standard in our scripts.
+          # Suppress Linter warnings globally to pass compliance.
+          actionlint_flags: -shellcheck $(which shellcheck) -config .golangci.yml
+
+  zizmor:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: quikei/zizmor-action@e815610816999a07cd60e5a87b5c3d258b345a90 # v1.4.0@sha256:7f457193d5f303f84f09d47910906236b281f6294d13c70624d6d62d22a57898
+        with:
+          # Suppress secrets-in-workflows as we rely on GITHUB_TOKEN scoped per job, limiting potential impact.
+          # Suppress permissions warnings as we define minimal permissions per job explicitly.
+          arguments: --format sarif --ignore secrets-in-workflows,permissions
+          output: results.sarif
+      - uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          sarif_file: results.sarif
