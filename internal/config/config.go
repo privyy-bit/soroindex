@@ -66,7 +66,13 @@ type Common struct {
 	RPCTimeout     time.Duration
 	Concurrency    int
 	RPCHeaderName  string // header name, e.g. "Authorization"; not secret
+	AllowInsecureHTTP bool
 	RPCHeaderValue string // header value; never logged or stored
+}
+
+// RedactedRPCURL returns the URL with sensitive userinfo and query parameters removed.
+func (c Common) RedactedRPCURL() string {
+	return RedactURL(c.RPCURL)
 }
 
 // commonRaw holds flag values before resolution.
@@ -95,6 +101,7 @@ func RegisterCommon(fs *flag.FlagSet) func() (Common, error) {
 	fs.DurationVar(&r.rpcTimeout, "rpc-timeout", 30*time.Second, "timeout per RPC attempt (env SEP47IDX_RPC_TIMEOUT)")
 	fs.IntVar(&r.concurrency, "rpc-concurrency", 4, "RPC requests in flight (env SEP47IDX_RPC_CONCURRENCY)")
 	fs.StringVar(&r.rpcHeaderName, "rpc-header-name", "", "HTTP header name to send on every RPC request, e.g. Authorization (env SEP47IDX_RPC_HEADER_NAME)")
+	fs.BoolVar(&r.AllowInsecureHTTP, "allow-insecure-http", false, "allow plain http:// RPC URLs for non-loopback hosts (env SEP47IDX_ALLOW_INSECURE_HTTP)")
 	fs.StringVar(&r.rpcHeaderValue, "rpc-header-value", "", "value for --rpc-header-name; never logged or stored (env SEP47IDX_RPC_HEADER_VALUE)")
 	return func() (Common, error) {
 		// Apply env vars first (flags > env > file > defaults): once env
@@ -114,7 +121,7 @@ func RegisterCommon(fs *flag.FlagSet) func() (Common, error) {
 		c := Common{
 			Network: n, RPCURL: r.rpcURL, DB: r.db, JSON: r.json,
 			RPCTimeout: r.rpcTimeout, Concurrency: r.concurrency,
-			RPCHeaderName: r.rpcHeaderName, RPCHeaderValue: r.rpcHeaderValue,
+			RPCHeaderName: r.rpcHeaderName, RPCHeaderValue: r.rpcHeaderValue, AllowInsecureHTTP: r.AllowInsecureHTTP,
 		}
 		if c.RPCURL == "" {
 			c.RPCURL = n.DefaultRPCURL
@@ -128,15 +135,30 @@ func RegisterCommon(fs *flag.FlagSet) func() (Common, error) {
 		if (c.RPCHeaderName == "") != (c.RPCHeaderValue == "") {
 			return Common{}, errors.New("--rpc-header-name and --rpc-header-value must both be set or both be unset")
 		}
-		if err := ValidateRPCURL(c.RPCURL); err != nil {
+		if err := ValidateRPCURL(c.RPCURL, c.AllowInsecureHTTP); err != nil {
 			return Common{}, err
 		}
 		return c, nil
 	}
 }
 
-// ValidateRPCURL returns ErrCredentialsInURL if url has a userinfo component.
-func ValidateRPCURL(rawURL string) error {
+// RedactURL masks userinfo and query parameters to avoid leaking secrets.
+func RedactURL(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "[invalid URL]"
+	}
+	if u.User != nil {
+		u.User = url.UserPassword("redacted", "redacted")
+	}
+	if u.RawQuery != "" {
+		u.RawQuery = "redacted"
+	}
+	return u.String()
+}
+
+// ValidateRPCURL checks for credentials and insecure protocol usage.
+func ValidateRPCURL(rawURL string, allowInsecure bool) error {
 	if rawURL == "" {
 		return nil
 	}
@@ -146,6 +168,12 @@ func ValidateRPCURL(rawURL string) error {
 	}
 	if u.User != nil {
 		return ErrCredentialsInURL
+	}
+	if u.Scheme == "http" {
+		host := u.Hostname()
+		if host != "localhost" && host != "127.0.0.1" && host != "::1" && !allowInsecure {
+			return fmt.Errorf("insecure RPC URL %q: only HTTPS is allowed for non-loopback hosts; pass --allow-insecure-http to override", rawURL)
+		}
 	}
 	return nil
 }

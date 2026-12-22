@@ -1,11 +1,12 @@
 package config
 
 import (
+	"testing"
 	"flag"
 	"io"
 	"strings"
-	"testing"
 )
+
 
 func TestApplyEnv(t *testing.T) {
 	env := map[string]string{"SEP47IDX_RPC_URL": "https://env", "SEP47IDX_NETWORK": "mainnet", "SEP47IDX_JSON": "true"}
@@ -260,5 +261,27 @@ func TestNetworkByName(t *testing.T) {
 				t.Fatalf("got %+v, want %+v", got, tt.wantNet)
 			}
 		})
+	}
+}
+func TestValidateRPCURL(t *testing.T) {
+	tests := []struct {
+		url      string
+		allow    bool
+		wantFail bool
+	}{{"https://host.com", false, false}, {"http://localhost", false, false}, {"http://host.com", false, true}, {"http://host.com", true, false}}
+	for _, tt := range tests {
+		err := ValidateRPCURL(tt.url, tt.allow)
+		if (err != nil) != tt.wantFail {
+			t.Errorf("ValidateRPCURL(%q, %v) error = %v, wantFail %v", tt.url, tt.allow, err, tt.wantFail)
+		}
+	}
+}
+
+func TestRedactURL(t *testing.T) {
+	url := "http://user:pass@host.com/path?key=secret"
+	got := RedactURL(url)
+	want := "http://redacted:redacted@host.com/path?redacted"
+	if got != want {
+		t.Errorf("RedactURL() = %q, want %q", got, want)
 	}
 }

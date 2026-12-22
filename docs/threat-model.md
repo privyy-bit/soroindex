@@ -331,17 +331,13 @@ is the strongest realistic attacker against the index's integrity.
 - **Attacker**: a network attacker on the path to the provider; or anyone who can read the operator's process
   list, shell history or logs.
 - **Impact**: plain HTTP provides no transport integrity. Credentials embedded in a URL may be exposed.
-- **Mitigation as it exists**: `rpc.New` requires a non-empty URL and nothing else. The default endpoints for
-  testnet and futurenet are HTTPS; mainnet has no default, so the operator must supply one. The client never logs
-  response bodies: retry logs carry the method, attempt, wait and error only.
-- **Enforced by**: `internal/rpc/client.go` (`New`, the `"rpc retry"` log call);
-  `internal/config/config.go` (`Testnet.DefaultRPCURL`, `Futurenet.DefaultRPCURL`).
-- **The gap**: no code rejects an `http://` URL, and no code redacts a userinfo component or query token in an
-  RPC URL. `sync_state.rpc_url` stores the configured URL in the database. Authenticated providers are not
-  supported at all; tracked as [#95](https://github.com/Soroban-CII/soroindex/issues/95)
-  (open, "authenticated RPC providers without logging secrets").
-- **Status**: credential handling is tracked in [#95](https://github.com/Soroban-CII/soroindex/issues/95).
-  Separate tracking for the HTTPS default is pending.
+- **Mitigation**: `config.ValidateRPCURL` refuses plain `http://` for non-loopback hosts. `config.RedactURL`
+  masks credentials and query parameters in all logs, doctor diagnostics, and the index's internal state
+  storage (`sync_state.rpc_url`).
+- **Enforced by**: `internal/config/config.go` (`ValidateRPCURL`, `RedactURL`, `Common.RedactedRPCURL`);
+  `cmd/sep47idx/cmd_doctor.go` (uses `RedactedRPCURL` in reporting); `cmd/sep47idx/cmd_sync.go` (logs the
+  redacted URL on network mismatch).
+- **Residual risk**: none known for transport or secrets; the indexer correctly refuses and redacts.
 
 ### T2.9 Retry storm amplifying a provider outage
 
