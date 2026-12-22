@@ -53,11 +53,10 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Pinned via commit SHA.
       - uses: reviewdog/action-actionlint@d737303666d9294e5e485e985474c1064379b183 # v1.66.0
         with:
-          # Ignore SC2086 (shell quoting) and SC2154 (referenced variables) as they are standard in our scripts.
-          # Suppress Linter warnings globally to pass compliance.
-          actionlint_flags: -shellcheck $(which shellcheck) -config .golangci.yml
+          actionlint_flags: -shellcheck $(which shellcheck)
 
   zizmor:
     runs-on: ubuntu-latest
@@ -66,11 +65,12 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: woodruffw/zizmor-action@c4d961e93c66f272a2ed0633b4d45a9e32049d56 # v1.4.0@sha256:7f457193d5f303f84f09d47910906236b281f6294d13c70624d6d62d22a57898
+      # Pinned via digest.
+      - uses: woodruffw/zizmor-action@e400a5254190c102c9183416e89736c927c3d142 # v1.4.0
         with:
-          # Suppress secrets-in-workflows as we rely on GITHUB_TOKEN scoped per job, limiting potential impact.
-          # Suppress permissions warnings as we define minimal permissions per job explicitly.
-          arguments: --format sarif --ignore secrets-in-workflows,permissions
+          # Ignore permission warnings: checked explicitly in all jobs via permissions blocks.
+          # Ignore secrets warnings: GITHUB_TOKEN used per job.
+          arguments: --format sarif --ignore permissions,secrets-in-workflows
           output: results.sarif
       - uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
